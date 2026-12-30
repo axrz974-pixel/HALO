@@ -4,7 +4,7 @@ const HEART = '<svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 01
 let T = JSON.parse(A.library());
 let pref = null; try { pref = localStorage.getItem("halo-layout") } catch (e) {}
 const watch = pref ? pref === "watch" : !!A.isWatch(); let moved = 0, downT = 0;
-const setLayout = v => { try { localStorage.setItem("halo-layout", v) } catch (e) {} location.reload() };
+const setLayout = v => { try { localStorage.setItem("halo-layout", v); sessionStorage.setItem("halo-hint", v) } catch (e) {} location.reload() };
 if (watch) {
   document.documentElement.dataset.watch = "1";
   // The watch layout is drawn 240 wide; scale it to whatever the real screen reports.
@@ -104,7 +104,16 @@ window.onCrown = px => { if (watch) $("#list").scrollTop += px };
 addEventListener("wheel", e => { if (watch) { $("#list").scrollTop += e.deltaY * (e.deltaMode ? 24 : 1); e.preventDefault() } }, { passive: false });
 addEventListener("keydown", e => { if (watch && (e.key === "ArrowDown" || e.key === "ArrowUp")) { $("#list").scrollTop += e.key === "ArrowDown" ? 40 : -40; e.preventDefault() } });
 $("#wadd").onclick = () => A.addSongs();
+// Backup way out of the watch layout: hold the "Songs" title for 2 seconds.
+{ let lp; const h = $("#wh"); h.onpointerdown = () => { lp = setTimeout(() => setLayout("phone"), 2000) }; h.onpointerup = h.onpointercancel = h.onpointerleave = () => clearTimeout(lp) }
+const inField = e => { const t = e.target.nodeType === 1 ? e.target : e.target.parentElement; return t && t.closest("input") };
+document.addEventListener("contextmenu", e => { if (!inField(e)) e.preventDefault() });
+document.addEventListener("selectstart", e => { if (!inField(e)) e.preventDefault() });
 window.onTrack = id => { if (!T[id]) return; cur = T[id]; el = 0; ui(); setP(true) };
 const st = JSON.parse(A.state());
 if (st.id >= 0 && T[st.id]) { cur = T[st.id]; el = A.position() }
 ui(); setP(st.id >= 0 && st.playing); requestAnimationFrame(frame);
+try {
+  const h = sessionStorage.getItem("halo-hint");
+  if (h) { sessionStorage.removeItem("halo-hint"); onError(h === "watch" ? "Hold record 5s to go back" : "Hold record 5s for watch") }
+} catch (e) {}

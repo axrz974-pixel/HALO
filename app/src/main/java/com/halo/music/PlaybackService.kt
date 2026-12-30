@@ -36,6 +36,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import org.json.JSONArray
@@ -125,6 +126,7 @@ class PlaybackService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
+        handler.removeCallbacks(spin)
         session.release()
         engine.release()
         mp?.release()
@@ -150,6 +152,37 @@ class PlaybackService : Service() {
     private var artBmp: Bitmap? = null
 
     private var wideBmp: Bitmap? = null
+    private var baseBmp: Bitmap? = null
+    private var discBmp: Bitmap? = null
+    private var spinDeg = 0f
+
+    /** The card artwork with the record turned by [deg] degrees. */
+    private fun frame(base: Bitmap, disc: Bitmap, deg: Float): Bitmap {
+        val b = Bitmap.createBitmap(1024, 426, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        c.drawBitmap(base, 0f, 0f, null)
+        c.save()
+        c.rotate(deg, 730f, 213f)
+        c.drawBitmap(disc, 560f, 43f, Paint(Paint.FILTER_BITMAP_FLAG))
+        c.restore()
+        return b
+    }
+
+    /** Notifications cannot animate, so while music plays and the screen is on, swap the artwork twice a second. */
+    private val spin = object : Runnable {
+        override fun run() {
+            if (!playing) return
+            synchronized(this@PlaybackService) {
+                val b = baseBmp
+                val d = discBmp
+                if (b != null && d != null && cur >= 0 && getSystemService(PowerManager::class.java).isInteractive) {
+                    spinDeg = (spinDeg + 15f) % 360f
+                    pushMeta(frame(b, d, spinDeg))
+                }
+            }
+            handler.postDelayed(this, 500)
+        }
+    }
 
     /** Square art for the lock screen and older notifications; the wide one is the notification card background. */
     private fun artFor(id: Int): Bitmap? {
@@ -161,8 +194,8 @@ class PlaybackService : Service() {
         val face = cover(uris[id])
         val sq = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
         Canvas(sq).apply { drawColor(Color.parseColor("#0D0F11")); disc(this, 256f, 256f, 235f, accent, mood, face) }
-        val wide = Bitmap.createBitmap(1024, 426, Bitmap.Config.ARGB_8888)
-        Canvas(wide).apply {
+        val base = Bitmap.createBitmap(1024, 426, Bitmap.Config.ARGB_8888)
+        Canvas(base).apply {
             drawColor(Color.parseColor("#0D0F11"))
             val bg = backdrop()
             if (bg != null) { drawBitmap(bg, null, RectF(0f, 0f, 1024f, 426f), Paint(Paint.FILTER_BITMAP_FLAG)); bg.recycle() }
@@ -173,10 +206,12 @@ class PlaybackService : Service() {
             drawRect(0f, 0f, 1024f, 426f, floor)
             val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; setShadowLayer(40f, 0f, 12f, Color.argb(200, 0, 0, 0)) }
             drawCircle(730f, 213f, 170f, shadow)
-            disc(this, 730f, 213f, 170f, accent, mood, face)
         }
+        val dBmp = Bitmap.createBitmap(340, 340, Bitmap.Config.ARGB_8888)
+        disc(Canvas(dBmp), 170f, 170f, 170f, accent, mood, face)
         face?.recycle()
-        artBmp = sq; wideBmp = wide; artId = id
+        baseBmp = base; discBmp = dBmp; spinDeg = 0f
+        artBmp = sq; wideBmp = frame(base, dBmp, 0f); artId = id
         return sq
     }
 
@@ -303,7 +338,7 @@ class PlaybackService : Service() {
             .build()
     }
 
-    private fun refresh() {
+    private fun pushMeta(wide: Bitmap?) {
         val o = tracks.optJSONObject(cur)
         val dur = duration().takeIf { it > 0 } ?: o?.optDouble("dur", 0.0) ?: 0.0
         val art = artFor(cur)
@@ -311,8 +346,13 @@ class PlaybackService : Service() {
             .putString(MediaMetadata.METADATA_KEY_TITLE, o?.optString("name") ?: "Halo")
             .putString(MediaMetadata.METADATA_KEY_ARTIST, o?.optString("artist") ?: "")
             .putLong(MediaMetadata.METADATA_KEY_DURATION, (dur * 1000).toLong())
-        if (art != null) { mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art); mb.putBitmap(MediaMetadata.METADATA_KEY_ART, wideBmp ?: art) }
+        if (art != null) { mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art); mb.putBitmap(MediaMetadata.METADATA_KEY_ART, wide ?: art) }
         session.setMetadata(mb.build())
+    }
+
+    private fun refresh() {
+        val o = tracks.optJSONObject(cur)
+        pushMeta(wideBmp)
         session.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
                 PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO)
@@ -377,6 +417,7 @@ class PlaybackService : Service() {
         am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
         if (fileMode) { wantPlay = true; if (ready) mp?.start() } else engine.play()
         playing = true
+        handler.removeCallbacks(spin); handler.postDelayed(spin, 500)
         refresh()
         if (notify) event("window.setP&&setP(true)")
     }
@@ -384,6 +425,7 @@ class PlaybackService : Service() {
     @Synchronized fun pause(notify: Boolean = false) {
         if (fileMode) { wantPlay = false; if (ready) mp?.pause() } else engine.pause()
         playing = false
+        handler.removeCallbacks(spin)
         refresh()
         if (notify) event("window.setP&&setP(false)")
         if (!bound) shutdown()

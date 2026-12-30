@@ -107,3 +107,7 @@ html[data-watch] .time{margin:10px 0 0;font-size:9px;letter-spacing:.04em;color:
 .holding .hring{opacity:1}
 .holding .hring circle{transition:stroke-dashoffset 5s linear;stroke-dashoffset:0}
 html[data-watch] .hring circle{stroke:var(--fg)}
+
+/* No text selection or long-press menu: a long press must reach the record (hold 5s to switch layouts) */
+html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input{-webkit-user-select:text;user-select:text}
