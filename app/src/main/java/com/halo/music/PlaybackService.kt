@@ -7,10 +7,21 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.SweepGradient
+import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaMetadata
+import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -73,6 +84,11 @@ class PlaybackService : Service() {
                 override fun onPause() = pause(true)
                 override fun onSkipToNext() = advance(1)
                 override fun onSkipToPrevious() = advance(-1)
+                override fun onSeekTo(pos: Long) {
+                    seek(pos / 1000.0)
+                    event("window.onSeek&&onSeek(" + pos / 1000.0 + ")")
+                    refresh()
+                }
             })
             isActive = true
         }
@@ -124,6 +140,71 @@ class PlaybackService : Service() {
         mp?.setVolume(v, v)
     }
 
+    // ---- artwork: the Halo record, with the song's own cover on the label when the file has one ----
+    private var artId = -2
+    private var artBmp: Bitmap? = null
+
+    private fun artFor(id: Int): Bitmap? {
+        if (id < 0) return null
+        if (artId == id) return artBmp
+        val o = tracks.optJSONObject(id) ?: return null
+        artBmp = record(o.optString("color", "#888888"), o.optString("mood", ""), cover(uris[id]))
+        artId = id
+        return artBmp
+    }
+
+    private fun cover(u: String?): Bitmap? {
+        if (u == null || u.startsWith("http")) return null
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(this, Uri.parse(u))
+            r.embeddedPicture?.let { b ->
+                val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(b, 0, b.size, o)
+                o.inSampleSize = maxOf(1, o.outWidth / 512)
+                o.inJustDecodeBounds = false
+                BitmapFactory.decodeByteArray(b, 0, b.size, o)
+            }
+        } catch (_: Exception) { null } finally { r.release() }
+    }
+
+    private fun record(hex: String, mood: String, cover: Bitmap?): Bitmap {
+        val s = 512
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val cx = s / 2f
+        val r = s * .46f
+        val accent = try { Color.parseColor(hex) } catch (_: Exception) { Color.GRAY }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        c.drawColor(Color.parseColor("#0D0F11"))
+        p.color = Color.parseColor("#0A0A0B"); c.drawCircle(cx, cx, r, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f; p.color = Color.parseColor("#1E1E22")
+        var g = r * .4f
+        while (g < r - 4) { c.drawCircle(cx, cx, g, p); g += 5f }
+        p.style = Paint.Style.FILL
+        p.shader = SweepGradient(cx, cx,
+            intArrayOf(0x00FFFFFF, 0x30FFFFFF, 0x00FFFFFF, 0x00FFFFFF, 0x22FFFFFF, 0x00FFFFFF, 0x00FFFFFF),
+            floatArrayOf(0f, .06f, .16f, .5f, .6f, .7f, 1f))
+        c.drawCircle(cx, cx, r, p)
+        p.shader = null
+        val lr = r * .36f
+        if (cover != null) {
+            val sq = minOf(cover.width, cover.height)
+            val src = Rect((cover.width - sq) / 2, (cover.height - sq) / 2, (cover.width + sq) / 2, (cover.height + sq) / 2)
+            c.save()
+            c.clipPath(Path().apply { addCircle(cx, cx, lr, Path.Direction.CW) })
+            c.drawBitmap(cover, src, RectF(cx - lr, cx - lr, cx + lr, cx + lr), p)
+            c.restore()
+        } else {
+            p.color = accent; c.drawCircle(cx, cx, lr, p)
+            p.color = Color.parseColor("#15110E"); p.textAlign = Paint.Align.CENTER; p.textSize = 34f
+            p.typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+            c.drawText(mood, cx, cx - 24f, p)
+        }
+        p.color = Color.parseColor("#0D0F11"); c.drawCircle(cx, cx, 8f, p)
+        return bmp
+    }
+
     // ---- notification and lock-screen controls ----
     private fun pi(action: String): PendingIntent = PendingIntent.getService(
         this, action.hashCode(), Intent(this, PlaybackService::class.java).setAction(action),
@@ -138,7 +219,8 @@ class PlaybackService : Service() {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
             PendingIntent.FLAG_IMMUTABLE)
-        return b.setSmallIcon(R.drawable.ic_halo)
+        val accent = try { Color.parseColor(o?.optString("color") ?: "#888888") } catch (_: Exception) { Color.GRAY }
+        return b.setSmallIcon(R.drawable.ic_halo).setLargeIcon(artFor(cur)).setColor(accent)
             .setContentTitle(o?.optString("name") ?: "Halo").setContentText(o?.optString("artist") ?: "")
             .setContentIntent(open).setOngoing(playing).setShowWhen(false).setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(action(android.R.drawable.ic_media_previous, "Previous", "PREV"))
@@ -150,12 +232,17 @@ class PlaybackService : Service() {
 
     private fun refresh() {
         val o = tracks.optJSONObject(cur)
-        session.setMetadata(MediaMetadata.Builder()
+        val dur = duration().takeIf { it > 0 } ?: o?.optDouble("dur", 0.0) ?: 0.0
+        val art = artFor(cur)
+        val mb = MediaMetadata.Builder()
             .putString(MediaMetadata.METADATA_KEY_TITLE, o?.optString("name") ?: "Halo")
-            .putString(MediaMetadata.METADATA_KEY_ARTIST, o?.optString("artist") ?: "").build())
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, o?.optString("artist") ?: "")
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, (dur * 1000).toLong())
+        if (art != null) { mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art); mb.putBitmap(MediaMetadata.METADATA_KEY_ART, art) }
+        session.setMetadata(mb.build())
         session.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
-                PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS)
+                PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO)
             .setState(if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, (position() * 1000).toLong(), 1f).build())
         if (cur < 0 || (!playing && !notifShown)) return
         try {
@@ -173,6 +260,7 @@ class PlaybackService : Service() {
     // ---- library and queue, pushed from the UI ----
     @Synchronized fun setLibrary(json: String) {
         tracks = JSONArray(json)
+        artId = -2; artBmp = null
         uris = (0 until tracks.length()).mapNotNull {
             val o = tracks.getJSONObject(it)
             if (o.has("uri")) o.getInt("id") to o.getString("uri") else null
@@ -195,7 +283,7 @@ class PlaybackService : Service() {
                 setOnCompletionListener { advance(1) }
                 if (u.startsWith("http")) {
                     ready = false
-                    setOnPreparedListener { ready = true; if (wantPlay) it.start() }
+                    setOnPreparedListener { ready = true; if (wantPlay) it.start(); refresh() }
                     setOnErrorListener { _, _, _ ->
                         event("window.onError&&onError(" + quote("Could not play that link. Use a direct audio link, or a public Drive or Dropbox file.") + ")")
                         true

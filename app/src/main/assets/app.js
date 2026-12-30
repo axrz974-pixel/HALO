@@ -78,6 +78,7 @@ window.onLinkAdded = u => { const t = T.find(x => x.uri === u); if (t) load(t.id
 window.onLibrary = s => { T = JSON.parse(s); const c = T.find(t => cur.uri ? t.uri === cur.uri : t.id === cur.id); if (c) cur = c; else { cur = T[0]; el = 0; A.load(0) } ui() };
 window.onStatus = m => { $("#ta").textContent = m };
 window.onError = m => { $("#ta").textContent = m; setTimeout(ui, 3500) };
+window.onSeek = t => { el = t };
 window.onTrack = id => { if (!T[id]) return; cur = T[id]; el = 0; ui(); setP(true) };
 const st = JSON.parse(A.state());
 if (st.id >= 0 && T[st.id]) { cur = T[st.id]; el = A.position() }

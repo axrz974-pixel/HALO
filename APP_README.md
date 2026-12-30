@@ -35,3 +35,8 @@ Playback runs in PlaybackService (a foreground media service), so music keeps pl
 A notification and the lock screen show previous / play-pause / next. Songs advance on their own when one ends.
 Android 13+ asks for notification permission the first time: allow it to see the controls.
 Pausing from the notification after you have closed the app ends the session and removes the notification.
+
+## Notification look
+The media notification and lock screen show the Halo record as artwork: a vinyl with the song's accent colour on the label.
+If an imported song has embedded cover art, that cover is shown on the record label instead.
+Android 13+ also shows a seek bar there; dragging it seeks the song.
