@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
@@ -163,16 +164,34 @@ class PlaybackService : Service() {
         val wide = Bitmap.createBitmap(1024, 426, Bitmap.Config.ARGB_8888)
         Canvas(wide).apply {
             drawColor(Color.parseColor("#0D0F11"))
-            val glow = Paint().apply {
-                shader = RadialGradient(717f, 213f, 330f, (accent and 0x00FFFFFF) or 0x55000000, accent and 0x00FFFFFF, Shader.TileMode.CLAMP)
-            }
-            drawRect(0f, 0f, 1024f, 426f, glow)
-            disc(this, 717f, 213f, 190f, accent, mood, face)
+            val bg = backdrop()
+            if (bg != null) { drawBitmap(bg, null, RectF(0f, 0f, 1024f, 426f), Paint(Paint.FILTER_BITMAP_FLAG)); bg.recycle() }
+            // darken the left (title and artist) and the bottom (seek bar and buttons) so the text stays readable
+            val left = Paint().apply { shader = LinearGradient(0f, 0f, 1024f, 0f, Color.argb(160, 0, 0, 0), Color.argb(10, 0, 0, 0), Shader.TileMode.CLAMP) }
+            drawRect(0f, 0f, 1024f, 426f, left)
+            val floor = Paint().apply { shader = LinearGradient(0f, 250f, 0f, 426f, Color.argb(0, 0, 0, 0), Color.argb(130, 0, 0, 0), Shader.TileMode.CLAMP) }
+            drawRect(0f, 0f, 1024f, 426f, floor)
+            val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; setShadowLayer(40f, 0f, 12f, Color.argb(200, 0, 0, 0)) }
+            drawCircle(730f, 213f, 170f, shadow)
+            disc(this, 730f, 213f, 170f, accent, mood, face)
         }
         face?.recycle()
         artBmp = sq; wideBmp = wide; artId = id
         return sq
     }
+
+    private var lastBg = -1
+
+    /** A random wallpaper from assets/bg for the notification card, never the same one twice in a row. */
+    private fun backdrop(): Bitmap? = try {
+        val files = assets.list("bg")?.sorted().orEmpty()
+        if (files.isEmpty()) null else {
+            var n = kotlin.random.Random.nextInt(files.size)
+            if (files.size > 1 && n == lastBg) n = (n + 1 + kotlin.random.Random.nextInt(files.size - 1)) % files.size
+            lastBg = n
+            assets.open("bg/" + files[n]).use { BitmapFactory.decodeStream(it) }
+        }
+    } catch (_: Exception) { null }
 
     private fun cover(u: String?): Bitmap? {
         if (u == null || u.startsWith("http")) return null
@@ -326,7 +345,7 @@ class PlaybackService : Service() {
 
     // ---- playback ----
     @Synchronized fun load(i: Int) {
-        mp?.release(); mp = null; fileMode = false; ready = true; wantPlay = false; cur = i
+        mp?.release(); mp = null; fileMode = false; ready = true; wantPlay = false; cur = i; artId = -2
         val u = uris[i]
         if (u == null) { engine.load(i); refresh(); return }
         engine.pause()

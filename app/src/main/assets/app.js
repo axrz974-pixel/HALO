@@ -2,8 +2,15 @@ const $ = s => document.querySelector(s), A = window.Android;
 const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 4v16l13-8z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
 const HEART = '<svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 5.8-8 11-8 11z"/></svg>';
 let T = JSON.parse(A.library());
-const watch = !!A.isWatch(); let moved = 0, downT = 0;
-if (watch) document.documentElement.dataset.watch = "1";
+let pref = null; try { pref = localStorage.getItem("halo-layout") } catch (e) {}
+const watch = pref ? pref === "watch" : !!A.isWatch(); let moved = 0, downT = 0;
+const setLayout = v => { try { localStorage.setItem("halo-layout", v) } catch (e) {} location.reload() };
+if (watch) {
+  document.documentElement.dataset.watch = "1";
+  // The watch layout is drawn 240 wide; scale it to whatever the real screen reports.
+  const fit = () => { const k = innerWidth / 240, b = document.body.style; if (Math.abs(k - 1) < .05) { b.cssText = ""; return } b.width = "240px"; b.height = (innerHeight / k) + "px"; b.transform = "scale(" + k + ")"; b.transformOrigin = "0 0" };
+  fit(); addEventListener("resize", fit);
+}
 let cur = T[0], playing = false, el = 0, mood = "All", q = "", shuf = false, likes = new Set(), scrub = false, ang = 0, la = 0, lastT = 0, tm;
 try { likes = new Set(JSON.parse(localStorage.getItem("halo-likes") || "[]")) } catch (e) {}
 const save = () => { try { localStorage.setItem("halo-likes", JSON.stringify([...likes])) } catch (e) {} };
@@ -51,13 +58,24 @@ const tl = () => $("#th").textContent = dark() ? "Light" : "Dark";
 $("#th").onclick = () => { document.documentElement.dataset.theme = dark() ? "light" : "dark"; tl() }; tl();
 // Spin the record: backward rewinds, forward fast-forwards; releasing resumes playback from that point.
 const ga = e => { const r = dk.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) };
+let down = false, holdT, net = 0, sx = 0, sy = 0;
+const stopHold = () => { clearTimeout(holdT); $("#deck").classList.remove("holding") };
 const mv = e => {
   const a = ga(e); let d = a - la; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; la = a;
-  const dg = d * 180 / Math.PI, now = performance.now(), dt = Math.max(1, now - lastT) / 1000; lastT = now;
-  ang += dg; moved += Math.abs(dg); el = Math.min((cur.dur || 1e9) - .2, Math.max(0, el + dg / 360 * 8)); A.scratch(Math.abs(dg) / dt);
+  const dg = d * 180 / Math.PI; net += dg;
+  if (!scrub) { if (Math.hypot(e.clientX - sx, e.clientY - sy) < 10 || Math.abs(net) < 6) return; scrub = true; stopHold(); A.scrub(true); lastT = performance.now(); return }
+  const now = performance.now(), dt = Math.max(1, now - lastT) / 1000; lastT = now;
+  ang += dg; el = Math.min((cur.dur || 1e9) - .2, Math.max(0, el + dg / 360 * 8)); A.scratch(Math.abs(dg) / dt);
 };
-dk.onpointerdown = e => { dk.setPointerCapture(e.pointerId); moved = 0; downT = performance.now(); scrub = true; A.scrub(true); la = ga(e); lastT = performance.now(); dk.onpointermove = mv };
-const rel = () => { if (!scrub) return; dk.onpointermove = null; scrub = false; const tap = watch && moved < 4 && performance.now() - downT < 350; if (!tap) A.seek(el); A.scrub(false); if (tap) toggle() };
+// Hold the record still for 5 seconds to switch between the phone and watch layouts; turn it to scrub.
+dk.onpointerdown = e => {
+  dk.setPointerCapture(e.pointerId); net = 0; sx = e.clientX; sy = e.clientY; downT = performance.now(); down = true; la = ga(e); lastT = downT; dk.onpointermove = mv;
+  $("#deck").classList.add("holding"); holdT = setTimeout(() => setLayout(watch ? "phone" : "watch"), 5000);
+};
+const rel = () => {
+  if (!down) return; down = false; dk.onpointermove = null; stopHold();
+  if (scrub) { scrub = false; A.seek(el); A.scrub(false) } else if (watch && performance.now() - downT < 350) toggle();
+};
 dk.onpointerup = rel; dk.onpointercancel = rel;
 const cv = $("#cv"), x = cv.getContext("2d"); let dpr = 1;
 function size() { dpr = Math.min(devicePixelRatio || 1, 2); cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr) }

@@ -36,14 +36,15 @@ Requires Android 7.0 (API 24) or newer. The APK includes 32-bit and 64-bit ARM a
 - **Your own music.** Tap *Add songs from files* and pick audio from your phone: mp3, m4a, flac, wav, ogg, or anything Android can decode. Titles and artists come from the file tags, or from the file name (`Artist - Title.mp3`).
 - **Google Drive and other cloud storage.** The same picker opens Drive (needs the Google Drive app). Files are copied into the app's own storage, so they play offline. Removing a song removes its copy.
 - **Paste a link.** Direct audio links (mp3, m4a, ogg, wav, flac), public Google Drive share links and Dropbox share links. The song is saved to your library.
-- **Background play.** Music keeps playing with the screen off. A notification and the lock screen show previous / play-pause / next, the Halo record as artwork and, on Android 13+, a seek bar. If a song has embedded cover art, the cover is cut into a circle and fills the whole record; black letterbox bars are trimmed first, so video thumbnails don't show as a rectangle. The notification card shows a wide version with a soft glow in the song's colour.
+- **Background play.** Music keeps playing with the screen off. A notification and the lock screen show previous / play-pause / next, the Halo record as artwork and, on Android 13+, a seek bar. If a song has embedded cover art, the cover is cut into a circle and fills the whole record; black letterbox bars are trimmed first, so video thumbnails don't show as a rectangle. The notification card shows a wide version with the record on the right over a random wallpaper (never the same one twice in a row); you can replace the wallpapers in `app/src/main/assets/bg/`.
 
 ## Smartwatch
 
-On a small screen (under 300dp wide) or a watch UI mode, Halo switches to a watch layout: the record with the title, progress and controls on the left, and a scrolling **Songs** list on the right.
+On a small screen (under 300dp wide, or a small physical screen) or a watch UI mode, Halo switches to a watch layout: the record with the title, progress and controls on the left, and a scrolling **Songs** list on the right.
 
 - Rotate the crown to scroll the list.
 - Tap a song to play it, tap the record to play or pause, tap **+** to add songs.
+- **Switch layouts by hand:** hold your finger still on the record for 5 seconds (a ring fills around it) to switch to the watch layout, and again to switch back. The choice is remembered. Turning the record still scrubs the song.
 - The link box is hidden on the watch, because typing there is awkward.
 
 Playback, background play and the notification are the same as on the phone. It is the same app with a different layout, not a separate Wear OS app. On a paired Wear OS watch, the phone's media notification also gives watch media controls, but this has not been tested.

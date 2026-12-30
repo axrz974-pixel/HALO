@@ -102,3 +102,8 @@ html[data-watch] .row.cur .rt b{color:#fff}
 html[data-watch] .rt small{font-size:8.5px;letter-spacing:.07em;text-transform:uppercase;display:block;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html[data-watch] .empty{padding:10px 0}
 html[data-watch] .time{margin:10px 0 0;font-size:9px;letter-spacing:.04em;color:var(--mut)}
+.hring{position:absolute;inset:-3%;width:106%;height:106%;pointer-events:none;opacity:0;transform:rotate(-90deg)}
+.hring circle{fill:none;stroke:var(--ac);stroke-width:1.6;stroke-linecap:round;stroke-dasharray:307.9;stroke-dashoffset:307.9}
+.holding .hring{opacity:1}
+.holding .hring circle{transition:stroke-dashoffset 5s linear;stroke-dashoffset:0}
+html[data-watch] .hring circle{stroke:var(--fg)}

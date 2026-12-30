@@ -129,6 +129,13 @@ class MainActivity : AppCompatActivity() {
         return super.onGenericMotionEvent(ev)
     }
 
+    /** Some watches report a phone-sized density, so also look at the real diagonal when the device reports a plausible dpi. */
+    private fun smallPhysicalScreen(): Boolean {
+        val dm = resources.displayMetrics
+        if (dm.xdpi < 100f || dm.ydpi < 100f) return false
+        return Math.hypot((dm.widthPixels / dm.xdpi).toDouble(), (dm.heightPixels / dm.ydpi).toDouble()) < 3.6
+    }
+
     override fun onDestroy() {
         svc?.onEvent = null
         unbindService(conn)
@@ -176,7 +183,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface fun state(): String = svc?.state() ?: """{"id":-1,"playing":false}"""
         @JavascriptInterface fun isWatch(): Boolean =
             (getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_WATCH ||
-                resources.configuration.smallestScreenWidthDp < 300
+                resources.configuration.smallestScreenWidthDp < 300 || smallPhysicalScreen()
         @JavascriptInterface fun addSongs() { runOnUiThread { picker.launch(arrayOf("audio/*")) } }
         @JavascriptInterface fun addLink(raw: String) {
             Thread {
