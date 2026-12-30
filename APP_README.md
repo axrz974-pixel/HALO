@@ -40,3 +40,9 @@ Pausing from the notification after you have closed the app ends the session and
 The media notification and lock screen show the Halo record as artwork: a vinyl with the song's accent colour on the label.
 If an imported song has embedded cover art, that cover is shown on the record label instead.
 Android 13+ also shows a seek bar there; dragging it seeks the song.
+
+## Smartwatch
+On a small screen (under 300dp wide, or a watch UI mode) the app switches to a watch layout: the record on the left with title, progress and prev/play/next underneath, and a scrolling "Songs" list on the right.
+Rotate the crown to scroll the list, tap a song to play it, tap the record to play or pause, tap + to add songs from files or Drive. Spin the record to scrub as before.
+The pasted-link box is hidden on the watch because typing on it is awkward. Playback, background play and the notification are the same as on the phone.
+The APK includes armeabi-v7a because chips like the Spreadtrum SL8541E often run 32-bit Android.

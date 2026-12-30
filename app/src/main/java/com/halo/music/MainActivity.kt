@@ -2,17 +2,22 @@ package com.halo.music
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.UiModeManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.provider.OpenableColumns
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -114,6 +119,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** The rotary crown arrives as a scroll event; hand it to the page so it can scroll the song list. */
+    override fun onGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (Build.VERSION.SDK_INT >= 26 && ev.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER) && ev.action == MotionEvent.ACTION_SCROLL) {
+            val px = -ev.getAxisValue(MotionEvent.AXIS_SCROLL) * ViewConfiguration.get(this).scaledVerticalScrollFactor
+            web.evaluateJavascript("window.onCrown&&onCrown($px)", null)
+            return true
+        }
+        return super.onGenericMotionEvent(ev)
+    }
+
     override fun onDestroy() {
         svc?.onEvent = null
         unbindService(conn)
@@ -159,6 +174,9 @@ class MainActivity : AppCompatActivity() {
     inner class Bridge {
         @JavascriptInterface fun library(): String = libJson
         @JavascriptInterface fun state(): String = svc?.state() ?: """{"id":-1,"playing":false}"""
+        @JavascriptInterface fun isWatch(): Boolean =
+            (getSystemService(Context.UI_MODE_SERVICE) as UiModeManager).currentModeType == Configuration.UI_MODE_TYPE_WATCH ||
+                resources.configuration.smallestScreenWidthDp < 300
         @JavascriptInterface fun addSongs() { runOnUiThread { picker.launch(arrayOf("audio/*")) } }
         @JavascriptInterface fun addLink(raw: String) {
             Thread {

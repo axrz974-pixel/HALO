@@ -7,8 +7,10 @@
 </head>
 <body><div class="app" id="app">
 <header><div class="logo">Halo</div><button id="th"></button></header>
+<div class="col l">
 <div class="deck" id="deck">
 <div class="platter"><div class="rec" id="rec"><div class="lab" id="lab"></div></div></div>
+<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="r0" cx="50" cy="50" r="47.5"/><circle class="rp" id="rp" cx="50" cy="50" r="47.5"/></svg>
 <svg class="arm" viewBox="0 0 100 100" aria-hidden="true"><circle class="base" cx="88" cy="13" r="6.5"/>
 <g id="arm" style="transform-origin:88px 13px;transform:rotate(88deg)"><line class="s" x1="82" y1="13" x2="146" y2="13"/><rect class="m" x="77" y="10.2" width="6" height="5.6" rx="1.2"/><rect class="m" x="141" y="11.3" width="6.5" height="3.4" rx=".8"/><circle class="m" cx="88" cy="13" r="3"/></g></svg>
 <span class="eng" style="left:18px">33⅓</span><span class="eng" style="right:18px">Spin the record to scrub</span>
@@ -24,11 +26,15 @@
 <button id="nx" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
 <button class="st" id="lk" aria-label="Like"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 5.8-8 11-8 11z"/></svg></button>
 </div>
+</div>
+<div class="col r">
 <label class="vol">Volume <input type="range" id="vol" min="0" max="100" value="80"></label>
 <button class="add" id="add">+ Add songs from phone or Google Drive</button>
 <form class="link" id="linkf"><input id="url" type="text" inputmode="url" placeholder="Paste a song link to play it" aria-label="Song link" autocomplete="off" autocapitalize="off" spellcheck="false"><button aria-label="Play link">Play</button></form>
 <div class="tabs" id="chips"></div>
 <input id="q" type="search" placeholder="Search" aria-label="Search">
+<div class="wh" id="wh"><span>Songs</span><button id="wadd" aria-label="Add songs">+</button></div>
 <div id="list"></div>
+</div>
 </div>
 <script src="app.js"></script></body></html>

@@ -2,10 +2,12 @@ const $ = s => document.querySelector(s), A = window.Android;
 const PLAY = '<svg viewBox="0 0 24 24"><path d="M8 4v16l13-8z"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
 const HEART = '<svg viewBox="0 0 24 24"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 018-2.8A4.5 4.5 0 0120 10c0 5.8-8 11-8 11z"/></svg>';
 let T = JSON.parse(A.library());
+const watch = !!A.isWatch(); let moved = 0, downT = 0;
+if (watch) document.documentElement.dataset.watch = "1";
 let cur = T[0], playing = false, el = 0, mood = "All", q = "", shuf = false, likes = new Set(), scrub = false, ang = 0, la = 0, lastT = 0, tm;
 try { likes = new Set(JSON.parse(localStorage.getItem("halo-likes") || "[]")) } catch (e) {}
 const save = () => { try { localStorage.setItem("halo-likes", JSON.stringify([...likes])) } catch (e) {} };
-const arm = $("#arm"), dk = $("#rec");
+const arm = $("#arm"), dk = $("#rec"), rp = $("#rp");
 function setP(p) {
   playing = p; $("#app").classList.toggle("playing", p); $("#pp").innerHTML = p ? PAUSE : PLAY; $("#pp").setAttribute("aria-label", p ? "Pause" : "Play");
   arm.style.transition = "transform 1.1s cubic-bezier(.35,.7,.2,1)"; clearTimeout(tm); tm = setTimeout(() => arm.style.transition = "none", 1150);
@@ -21,11 +23,12 @@ const vis = () => T.filter(t => (mood === "All" || (mood === "Liked" ? likes.has
 function ui() {
   document.documentElement.style.setProperty("--ac", cur.color); $("#tn").textContent = cur.name; $("#ta").textContent = cur.artist;
   $("#lab").innerHTML = "<span>" + cur.mood + "</span><small>" + (cur.bpm ? cur.bpm + " BPM" : cur.dur ? fmt(cur.dur) : "LINK") + "</small>"; $("#lk").classList.toggle("on", likes.has(key(cur))); render();
+  if (watch) { const c = document.querySelector(".row.cur"); if (c) c.scrollIntoView({ block: "nearest" }) }
 }
 function load(i, go) { cur = T[i]; el = 0; A.load(i); ui(); if (go) { A.play(); setP(true) } }
 function next(d) { let l = vis(); if (!l.length) l = T; let k = l.indexOf(cur); k = shuf ? Math.floor(Math.random() * l.length) : (k + d + l.length) % l.length; load(l[k].id, true) }
 function render() {
-  $("#list").innerHTML = vis().map((t, n) => `<div class="row" data-i="${t.id}"><span class="ix">${t === cur ? '<div class="eq"><s></s><s></s><s></s></div>' : n + 1}</span><div class="rt"><b>${esc(t.name)}</b><small>${esc(t.artist)}</small></div><span class="bp">${t.bpm || (t.dur ? fmt(t.dur) : "link")}</span>${act(t)}</div>`).join("") || '<p class="empty">No tracks here yet. Like a few and they will land here.</p>';
+  $("#list").innerHTML = vis().map((t, n) => `<div class="row${t === cur ? " cur" : ""}" data-i="${t.id}"><span class="ix">${t === cur ? '<div class="eq"><s></s><s></s><s></s></div>' : n + 1}</span><div class="rt"><b>${esc(t.name)}</b><small>${esc(t.artist)}</small></div><span class="bp">${t.bpm || (t.dur ? fmt(t.dur) : "link")}</span>${act(t)}</div>`).join("") || '<p class="empty">No tracks here yet. Like a few and they will land here.</p>';
   document.querySelectorAll("#chips button").forEach(b => b.classList.toggle("on", b.textContent === mood));
   A.queue(JSON.stringify(vis().map(t => t.id)));
 }
@@ -51,10 +54,10 @@ const ga = e => { const r = dk.getBoundingClientRect(); return Math.atan2(e.clie
 const mv = e => {
   const a = ga(e); let d = a - la; if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; la = a;
   const dg = d * 180 / Math.PI, now = performance.now(), dt = Math.max(1, now - lastT) / 1000; lastT = now;
-  ang += dg; el = Math.min((cur.dur || 1e9) - .2, Math.max(0, el + dg / 360 * 8)); A.scratch(Math.abs(dg) / dt);
+  ang += dg; moved += Math.abs(dg); el = Math.min((cur.dur || 1e9) - .2, Math.max(0, el + dg / 360 * 8)); A.scratch(Math.abs(dg) / dt);
 };
-dk.onpointerdown = e => { dk.setPointerCapture(e.pointerId); scrub = true; A.scrub(true); la = ga(e); lastT = performance.now(); dk.onpointermove = mv };
-const rel = () => { if (!scrub) return; dk.onpointermove = null; scrub = false; A.seek(el); A.scrub(false) };
+dk.onpointerdown = e => { dk.setPointerCapture(e.pointerId); moved = 0; downT = performance.now(); scrub = true; A.scrub(true); la = ga(e); lastT = performance.now(); dk.onpointermove = mv };
+const rel = () => { if (!scrub) return; dk.onpointermove = null; scrub = false; const tap = watch && moved < 4 && performance.now() - downT < 350; if (!tap) A.seek(el); A.scrub(false); if (tap) toggle() };
 dk.onpointerup = rel; dk.onpointercancel = rel;
 const cv = $("#cv"), x = cv.getContext("2d"); let dpr = 1;
 function size() { dpr = Math.min(devicePixelRatio || 1, 2); cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr) }
@@ -63,11 +66,11 @@ let last = performance.now(); const N = 64, sm = new Array(N).fill(0);
 function frame(now) {
   const dt = Math.min((now - last) / 1000, .1); last = now;
   if (playing && !scrub) { el = A.position(); if (cur.uri && !cur.dur) { const d = A.duration(); if (d > 0) cur.dur = d } ang += dt * 100; }
-  const p = cur.dur ? Math.min(1, el / cur.dur) : 0; $("#pg").style.width = p * 100 + "%"; $("#t1").textContent = fmt(el); $("#t2").textContent = cur.dur ? fmt(cur.dur) : "--:--";
+  const p = cur.dur ? Math.min(1, el / cur.dur) : 0; $("#pg").style.width = p * 100 + "%"; if (watch) rp.style.strokeDashoffset = 298.45 * (1 - p); $("#t1").textContent = fmt(el); $("#t2").textContent = cur.dur ? fmt(cur.dur) : "--:--";
   arm.style.transform = "rotate(" + (playing ? 169 - 20 * p : 88) + "deg)"; dk.style.transform = "rotate(" + ang + "deg)";
-  const W = cv.width, H = cv.height, mu = getComputedStyle(document.body).getPropertyValue("--mut").trim(), sx = W / N, raw = playing && !scrub ? A.spectrum() : "", sp = raw ? raw.split(",") : null;
+  const W = cv.width, H = cv.height, mu = watch ? "" : getComputedStyle(document.body).getPropertyValue("--mut").trim(), sx = W / N, raw = playing && !scrub && !watch ? A.spectrum() : "", sp = raw ? raw.split(",") : null;
   x.clearRect(0, 0, W, H);
-  for (let i = 0; i < N; i++) { sm[i] += ((sp ? +sp[i] : playing && !scrub ? .1 + .2 * Math.abs(Math.sin(now / 420 + i * .55) * Math.sin(now / 910 + i * .21)) : 0) - sm[i]) * .35; const bh = Math.max(2 * dpr, sm[i] * H); x.fillStyle = sm[i] > .06 ? cur.color : mu; x.fillRect(i * sx, (H - bh) / 2, sx * .4, bh) }
+  for (let i = 0; i < (watch ? 0 : N); i++) { sm[i] += ((sp ? +sp[i] : playing && !scrub ? .1 + .2 * Math.abs(Math.sin(now / 420 + i * .55) * Math.sin(now / 910 + i * .21)) : 0) - sm[i]) * .35; const bh = Math.max(2 * dpr, sm[i] * H); x.fillStyle = sm[i] > .06 ? cur.color : mu; x.fillRect(i * sx, (H - bh) / 2, sx * .4, bh) }
   requestAnimationFrame(frame);
 }
 $("#add").onclick = () => A.addSongs();
@@ -79,6 +82,10 @@ window.onLibrary = s => { T = JSON.parse(s); const c = T.find(t => cur.uri ? t.u
 window.onStatus = m => { $("#ta").textContent = m };
 window.onError = m => { $("#ta").textContent = m; setTimeout(ui, 3500) };
 window.onSeek = t => { el = t };
+window.onCrown = px => { if (watch) $("#list").scrollTop += px };
+addEventListener("wheel", e => { if (watch) { $("#list").scrollTop += e.deltaY * (e.deltaMode ? 24 : 1); e.preventDefault() } }, { passive: false });
+addEventListener("keydown", e => { if (watch && (e.key === "ArrowDown" || e.key === "ArrowUp")) { $("#list").scrollTop += e.key === "ArrowDown" ? 40 : -40; e.preventDefault() } });
+$("#wadd").onclick = () => A.addSongs();
 window.onTrack = id => { if (!T[id]) return; cur = T[id]; el = 0; ui(); setP(true) };
 const st = JSON.parse(A.state());
 if (st.id >= 0 && T[st.id]) { cur = T[st.id]; el = A.position() }
