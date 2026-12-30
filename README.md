@@ -36,7 +36,7 @@ Requires Android 7.0 (API 24) or newer. The APK includes 32-bit and 64-bit ARM a
 - **Your own music.** Tap *Add songs from files* and pick audio from your phone: mp3, m4a, flac, wav, ogg, or anything Android can decode. Titles and artists come from the file tags, or from the file name (`Artist - Title.mp3`).
 - **Google Drive and other cloud storage.** The same picker opens Drive (needs the Google Drive app). Files are copied into the app's own storage, so they play offline. Removing a song removes its copy.
 - **Paste a link.** Direct audio links (mp3, m4a, ogg, wav, flac), public Google Drive share links and Dropbox share links. The song is saved to your library.
-- **Background play.** Music keeps playing with the screen off. A notification and the lock screen show previous / play-pause / next, the Halo record as artwork (or the song's embedded cover art on the label) and, on Android 13+, a seek bar.
+- **Background play.** Music keeps playing with the screen off. A notification and the lock screen show previous / play-pause / next, the Halo record as artwork and, on Android 13+, a seek bar. If a song has embedded cover art, the cover is cut into a circle and fills the whole record; black letterbox bars are trimmed first, so video thumbnails don't show as a rectangle. The notification card shows a wide version with a soft glow in the song's colour.
 
 ## Smartwatch
 
@@ -53,12 +53,6 @@ Playback, background play and the notification are the same as on the phone. It 
 - YouTube, Spotify and similar links: those services do not hand out playable audio files.
 - Very large Google Drive files may not stream from a pasted link; add them with the file picker instead.
 - Fonts load from Google Fonts when online and fall back to system fonts offline.
-
-## Build it yourself
-
-**With GitHub Actions (no computer setup).** Run the [Build Halo APK](https://github.com/axrz974-pixel/HALO/actions/workflows/build.yml) workflow, then download `Halo-debug-apk` from the run's *Artifacts*.
-
-**With Android Studio.** Install Android Studio and Python 3 (needed on your `PATH` at build time). Open this folder, let Gradle sync, then run on a device or emulator.
 
 ## How it is built
 

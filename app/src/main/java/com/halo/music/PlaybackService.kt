@@ -13,6 +13,10 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.SweepGradient
@@ -144,13 +148,30 @@ class PlaybackService : Service() {
     private var artId = -2
     private var artBmp: Bitmap? = null
 
+    private var wideBmp: Bitmap? = null
+
+    /** Square art for the lock screen and older notifications; the wide one is the notification card background. */
     private fun artFor(id: Int): Bitmap? {
         if (id < 0) return null
         if (artId == id) return artBmp
         val o = tracks.optJSONObject(id) ?: return null
-        artBmp = record(o.optString("color", "#888888"), o.optString("mood", ""), cover(uris[id]))
-        artId = id
-        return artBmp
+        val accent = try { Color.parseColor(o.optString("color", "#888888")) } catch (_: Exception) { Color.GRAY }
+        val mood = o.optString("mood", "")
+        val face = cover(uris[id])
+        val sq = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+        Canvas(sq).apply { drawColor(Color.parseColor("#0D0F11")); disc(this, 256f, 256f, 235f, accent, mood, face) }
+        val wide = Bitmap.createBitmap(1024, 426, Bitmap.Config.ARGB_8888)
+        Canvas(wide).apply {
+            drawColor(Color.parseColor("#0D0F11"))
+            val glow = Paint().apply {
+                shader = RadialGradient(717f, 213f, 330f, (accent and 0x00FFFFFF) or 0x55000000, accent and 0x00FFFFFF, Shader.TileMode.CLAMP)
+            }
+            drawRect(0f, 0f, 1024f, 426f, glow)
+            disc(this, 717f, 213f, 190f, accent, mood, face)
+        }
+        face?.recycle()
+        artBmp = sq; wideBmp = wide; artId = id
+        return sq
     }
 
     private fun cover(u: String?): Bitmap? {
@@ -168,41 +189,74 @@ class PlaybackService : Service() {
         } catch (_: Exception) { null } finally { r.release() }
     }
 
-    private fun record(hex: String, mood: String, cover: Bitmap?): Bitmap {
-        val s = 512
-        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val cx = s / 2f
-        val r = s * .46f
-        val accent = try { Color.parseColor(hex) } catch (_: Exception) { Color.GRAY }
+    /** Finds the picture inside black letterbox bars (common on video thumbnails) so it can fill the whole disc. */
+    private fun content(b: Bitmap): Rect {
+        val k = 96f / maxOf(b.width, b.height)
+        val w = maxOf(8, (b.width * k).toInt())
+        val h = maxOf(8, (b.height * k).toInt())
+        val s = Bitmap.createScaledBitmap(b, w, h, true)
+        val px = IntArray(w * h)
+        s.getPixels(px, 0, w, 0, 0, w, h)
+        if (s !== b) s.recycle()
+        fun dark(x: Int, y: Int): Boolean {
+            val c = px[y * w + x]
+            return maxOf((c shr 16) and 255, (c shr 8) and 255, c and 255) < 28
+        }
+        fun row(y: Int) = (0 until w).count { dark(it, y) } > w * .97
+        var t = 0
+        while (t < h - 1 && row(t)) t++
+        var bt = h
+        while (bt > t + 1 && row(bt - 1)) bt--
+        fun col(x: Int) = (t until bt).count { dark(x, it) } > (bt - t) * .97
+        var l = 0
+        while (l < w - 1 && col(l)) l++
+        var r = w
+        while (r > l + 1 && col(r - 1)) r--
+        if (r - l < w * .4 || bt - t < h * .4) return Rect(0, 0, b.width, b.height)
+        return Rect((l / k).toInt(), (t / k).toInt(), minOf(b.width, (r / k).toInt()), minOf(b.height, (bt / k).toInt()))
+    }
+
+    /** One vinyl: the song's cover cut into a circle across the whole record, or an accent-coloured label if it has none. */
+    private fun disc(c: Canvas, cx: Float, cy: Float, r: Float, accent: Int, mood: String, face: Bitmap?) {
+        val k = r / 235f
         val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        c.drawColor(Color.parseColor("#0D0F11"))
-        p.color = Color.parseColor("#0A0A0B"); c.drawCircle(cx, cx, r, p)
-        p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f; p.color = Color.parseColor("#1E1E22")
-        var g = r * .4f
-        while (g < r - 4) { c.drawCircle(cx, cx, g, p); g += 5f }
+        p.color = Color.parseColor("#0A0A0B")
+        c.drawCircle(cx, cy, r, p)
+        if (face != null) {
+            val cr = content(face)
+            val sd = minOf(cr.width(), cr.height())
+            val src = Rect(cr.left + (cr.width() - sd) / 2, cr.top + (cr.height() - sd) / 2,
+                cr.left + (cr.width() + sd) / 2, cr.top + (cr.height() + sd) / 2)
+            val layer = c.saveLayer(cx - r, cy - r, cx + r, cy + r, null)
+            c.drawCircle(cx, cy, r, p)
+            p.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+            c.drawBitmap(face, src, RectF(cx - r, cy - r, cx + r, cy + r), p)
+            p.xfermode = null
+            c.restoreToCount(layer)
+        }
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1.5f * k
+        p.color = if (face != null) 0x26000000 else Color.parseColor("#1E1E22")
+        var g = r * (if (face != null) .2f else .4f)
+        while (g < r - 3 * k) { c.drawCircle(cx, cy, g, p); g += 5f * k }
+        p.strokeWidth = 3f * k; p.color = 0x66000000
+        c.drawCircle(cx, cy, r - 1.5f * k, p)
         p.style = Paint.Style.FILL
-        p.shader = SweepGradient(cx, cx,
+        p.shader = SweepGradient(cx, cy,
             intArrayOf(0x00FFFFFF, 0x30FFFFFF, 0x00FFFFFF, 0x00FFFFFF, 0x22FFFFFF, 0x00FFFFFF, 0x00FFFFFF),
             floatArrayOf(0f, .06f, .16f, .5f, .6f, .7f, 1f))
-        c.drawCircle(cx, cx, r, p)
+        c.drawCircle(cx, cy, r, p)
         p.shader = null
-        val lr = r * .36f
-        if (cover != null) {
-            val sq = minOf(cover.width, cover.height)
-            val src = Rect((cover.width - sq) / 2, (cover.height - sq) / 2, (cover.width + sq) / 2, (cover.height + sq) / 2)
-            c.save()
-            c.clipPath(Path().apply { addCircle(cx, cx, lr, Path.Direction.CW) })
-            c.drawBitmap(cover, src, RectF(cx - lr, cx - lr, cx + lr, cx + lr), p)
-            c.restore()
-        } else {
-            p.color = accent; c.drawCircle(cx, cx, lr, p)
-            p.color = Color.parseColor("#15110E"); p.textAlign = Paint.Align.CENTER; p.textSize = 34f
+        if (face == null) {
+            p.color = accent; c.drawCircle(cx, cy, r * .36f, p)
+            p.color = Color.parseColor("#15110E"); p.textAlign = Paint.Align.CENTER; p.textSize = 34f * k
             p.typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
-            c.drawText(mood, cx, cx - 24f, p)
+            c.drawText(mood, cx, cy - 24f * k, p)
         }
-        p.color = Color.parseColor("#0D0F11"); c.drawCircle(cx, cx, 8f, p)
-        return bmp
+        p.style = Paint.Style.STROKE; p.strokeWidth = 3f * k; p.color = accent
+        c.drawCircle(cx, cy, 14f * k, p)
+        p.style = Paint.Style.FILL; p.color = Color.parseColor("#0D0F11")
+        c.drawCircle(cx, cy, 10f * k, p)
     }
 
     // ---- notification and lock-screen controls ----
@@ -238,7 +292,7 @@ class PlaybackService : Service() {
             .putString(MediaMetadata.METADATA_KEY_TITLE, o?.optString("name") ?: "Halo")
             .putString(MediaMetadata.METADATA_KEY_ARTIST, o?.optString("artist") ?: "")
             .putLong(MediaMetadata.METADATA_KEY_DURATION, (dur * 1000).toLong())
-        if (art != null) { mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art); mb.putBitmap(MediaMetadata.METADATA_KEY_ART, art) }
+        if (art != null) { mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art); mb.putBitmap(MediaMetadata.METADATA_KEY_ART, wideBmp ?: art) }
         session.setMetadata(mb.build())
         session.setPlaybackState(PlaybackState.Builder()
             .setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
